@@ -129,6 +129,9 @@ pub enum SortField {
 
 #[derive(Parser)]
 #[command(name = "claudelytics")]
+#[command(group(clap::ArgGroup::new("period")
+    .args(["today", "last_7d", "last_30d"])
+    .conflicts_with_all(["since", "until"])))]
 #[command(about = "Claude Code and Codex analytics - Audit token usage, costs, and sessions")]
 #[command(version = env!("CARGO_PKG_VERSION"))]
 #[command(
@@ -4106,6 +4109,16 @@ fn handle_inspect_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_conflicting_report_periods() {
+        assert!(Cli::try_parse_from(["claudelytics", "--today", "--since", "20260101"]).is_err());
+        assert!(Cli::try_parse_from(["claudelytics", "--last-7d", "--last-30d"]).is_err());
+        assert!(
+            Cli::try_parse_from(["claudelytics", "--since", "20260101", "--until", "20260131"])
+                .is_ok()
+        );
+    }
     use crate::models::ModelUsage;
 
     fn sample_model_report() -> ModelReport {

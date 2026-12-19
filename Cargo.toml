@@ -1,6 +1,6 @@
 [package]
 name = "claudelytics"
-version = "0.6.4"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.88"
 description = "A fast CLI tool for auditing Claude Code and Codex token usage, sessions, and costs"

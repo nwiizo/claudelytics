@@ -117,6 +117,9 @@ claudelytics tui
 # Today's usage report
 claudelytics --today
 
+# Use an explicit range on its own. Presets conflict with --since and --until.
+claudelytics --since 20260101 --until 20260131
+
 # Audit costs by source and model
 claudelytics --breakdown
 
