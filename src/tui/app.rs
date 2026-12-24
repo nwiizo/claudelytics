@@ -15,7 +15,7 @@ use ratatui::{
 use std::io;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use super::{AppMode, ExportDialogState, ExportFormat, Tab, TuiApp};
+use super::{AppMode, ClipboardHolder, ExportDialogState, ExportFormat, Tab, TuiApp};
 use crate::billing_blocks::BillingBlockManager;
 use crate::models::{Command, CommandAction, DailyReport, ModelReport, SessionReport};
 use crate::pricing_cache::PricingCache;
@@ -109,6 +109,7 @@ impl TuiApp {
             weekly_table_state: TableState::default(),
             cache_analysis: None,
             cache_table_state: TableState::default(),
+            clipboard: ClipboardHolder::default(),
         };
 
         // Apply initial filters and sorting
@@ -554,6 +555,80 @@ mod tests {
             model_report,
             BillingBlockManager::new(),
         )
+    }
+
+    #[test]
+    fn session_and_exports_keep_the_same_clipboard_owner() -> Result<()> {
+        #[derive(Default)]
+        struct MemoryClipboard(String);
+
+        impl copypasta::ClipboardProvider for MemoryClipboard {
+            fn get_contents(&mut self) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+                Ok(self.0.clone())
+            }
+
+            fn set_contents(
+                &mut self,
+                text: String,
+            ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+                self.0 = text;
+                Ok(())
+            }
+        }
+
+        let mut app = audit_app();
+        assert!(app.clipboard.0.is_none());
+        app.clipboard.0 = Some(Box::<MemoryClipboard>::default());
+        app.current_tab = Tab::Sessions;
+        let id = app.session_report.sessions[0].session_id.clone();
+        app.session_table_state.select(Some(0));
+        app.handle_enter();
+        let read = |app: &mut TuiApp| {
+            app.clipboard
+                .0
+                .as_mut()
+                .expect("clipboard owner")
+                .get_contents()
+                .expect("clipboard contents")
+        };
+        assert!(read(&mut app).contains(&format!("Session: {id}")));
+
+        app.open_export_dialog();
+        app.handle_export_dialog_input(KeyCode::Enter)?;
+        let csv = read(&mut app);
+        assert!(csv.starts_with("Session Path,"));
+        assert!(csv.contains(&format!("/{id},")));
+        assert!(app.export_dialog_state.show_success_message);
+
+        app.open_export_dialog();
+        app.handle_export_dialog_input(KeyCode::Right)?;
+        app.handle_export_dialog_input(KeyCode::Enter)?;
+        let json: serde_json::Value = serde_json::from_str(&read(&mut app))?;
+        assert_eq!(json["sessions"][0]["sessionId"], id);
+        Ok(())
+    }
+
+    // Run under a disposable display so this never replaces the user's selection.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "run with xvfb-run and xclip in an isolated X11 session"]
+    fn x11_paste_after_session_copy() -> Result<()> {
+        let mut app = audit_app();
+        app.current_tab = Tab::Sessions;
+        app.session_table_state.select(Some(0));
+        app.handle_enter();
+
+        let pasted = std::process::Command::new("xclip")
+            .args(["-selection", "clipboard", "-o"])
+            .output()?;
+        assert!(
+            pasted.status.success(),
+            "{}",
+            String::from_utf8_lossy(&pasted.stderr)
+        );
+        let expected = format!("Session: {}", app.session_report.sessions[0].session_id);
+        assert!(String::from_utf8(pasted.stdout)?.contains(&expected));
+        Ok(())
     }
 
     fn rendered_text(app: &mut TuiApp, width: u16, height: u16) -> String {

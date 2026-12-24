@@ -1,5 +1,4 @@
 use anyhow::Result;
-use copypasta::{ClipboardContext, ClipboardProvider};
 use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use super::{AppMode, Tab, TuiApp};
@@ -413,16 +412,10 @@ impl TuiApp {
                 session.project_path, session.session_id, session.total_cost, session.total_tokens
             );
 
-            if let Ok(mut ctx) = ClipboardContext::new() {
-                if ctx.set_contents(info.clone()).is_ok() {
-                    self.status_message =
-                        Some("\u{1f4cb} Copied session info to clipboard".to_string());
-                } else {
-                    self.status_message = Some("\u{274c} Failed to copy to clipboard".to_string());
-                }
-            } else {
-                self.status_message = Some("\u{274c} Clipboard not available".to_string());
-            }
+            self.status_message = Some(match self.copy_to_clipboard(info) {
+                Ok(()) => "\u{1f4cb} Copied session info to clipboard".to_string(),
+                Err(error) => format!("\u{274c} {error}"),
+            });
         }
     }
 }

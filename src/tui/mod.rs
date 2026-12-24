@@ -83,6 +83,20 @@ pub(crate) struct PricingCacheStatus {
     model_count: usize,
 }
 
+// X11 serves the selection from its owner. Keep it alive between copy and paste.
+#[derive(Default)]
+struct ClipboardHolder(Option<Box<dyn copypasta::ClipboardProvider>>);
+
+impl std::fmt::Debug for ClipboardHolder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() {
+            "ClipboardHolder(<context>)"
+        } else {
+            "ClipboardHolder(None)"
+        })
+    }
+}
+
 #[derive(Debug)]
 pub struct TuiApp {
     pub(crate) daily_report: DailyReport,
@@ -140,4 +154,5 @@ pub struct TuiApp {
     // Cache analysis (computed lazily)
     pub(crate) cache_analysis: Option<CacheAnalysis>,
     pub(crate) cache_table_state: TableState,
+    clipboard: ClipboardHolder,
 }

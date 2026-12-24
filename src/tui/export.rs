@@ -1,5 +1,5 @@
 use anyhow::Result;
-use copypasta::{ClipboardContext, ClipboardProvider};
+use copypasta::ClipboardContext;
 
 use super::{AppMode, ExportFormat, Tab, TuiApp};
 
@@ -90,20 +90,17 @@ impl TuiApp {
                 let temp_file = NamedTempFile::new()?;
                 let path = temp_file.path().to_path_buf();
                 crate::export::export_daily_to_csv(&self.daily_report, &path)?;
-                self.copy_to_clipboard_from_file(&path)?;
-                Ok(())
+                self.copy_to_clipboard_from_file(&path)
             }
             "sessions" => {
                 let temp_file = NamedTempFile::new()?;
                 let path = temp_file.path().to_path_buf();
                 crate::export::export_sessions_to_csv(&self.session_report, &path)?;
-                self.copy_to_clipboard_from_file(&path)?;
-                Ok(())
+                self.copy_to_clipboard_from_file(&path)
             }
             "billing" => {
                 let content = self.generate_billing_csv()?;
-                self.copy_to_clipboard(&content)?;
-                Ok(())
+                self.copy_to_clipboard(content)
             }
             "summary" => {
                 let temp_file = NamedTempFile::new()?;
@@ -113,8 +110,7 @@ impl TuiApp {
                     &self.session_report,
                     &path,
                 )?;
-                self.copy_to_clipboard_from_file(&path)?;
-                Ok(())
+                self.copy_to_clipboard_from_file(&path)
             }
             _ => Err(anyhow::anyhow!("Unknown data type")),
         };
@@ -158,7 +154,7 @@ impl TuiApp {
             _ => return Err(anyhow::anyhow!("Unknown data type")),
         };
 
-        match self.copy_to_clipboard(&json_content) {
+        match self.copy_to_clipboard(json_content) {
             Ok(_) => {
                 self.export_dialog_state.show_success_message = true;
                 self.export_dialog_state.success_message =
@@ -203,16 +199,24 @@ impl TuiApp {
         Ok(output)
     }
 
-    fn copy_to_clipboard(&self, content: &str) -> Result<()> {
-        let mut ctx = ClipboardContext::new()
-            .map_err(|e| anyhow::anyhow!("Failed to access clipboard: {}", e))?;
-        ctx.set_contents(content.to_string())
-            .map_err(|e| anyhow::anyhow!("Failed to copy to clipboard: {}", e))?;
+    pub(super) fn copy_to_clipboard(&mut self, content: String) -> Result<()> {
+        let ctx = match &mut self.clipboard.0 {
+            Some(ctx) => ctx,
+            slot @ None => {
+                let ctx = ClipboardContext::new()
+                    .map_err(|e| anyhow::anyhow!("Failed to access clipboard: {e}"))?;
+                slot.insert(Box::new(ctx))
+            }
+        };
+        if let Err(error) = ctx.set_contents(content) {
+            self.clipboard.0 = None;
+            anyhow::bail!("Failed to copy to clipboard: {error}");
+        }
         Ok(())
     }
 
-    fn copy_to_clipboard_from_file(&self, path: &std::path::Path) -> Result<()> {
+    fn copy_to_clipboard_from_file(&mut self, path: &std::path::Path) -> Result<()> {
         let content = std::fs::read_to_string(path)?;
-        self.copy_to_clipboard(&content)
+        self.copy_to_clipboard(content)
     }
 }

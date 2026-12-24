@@ -19,6 +19,11 @@ jobs:
     - uses: Swatinem/rust-cache@v2
     - name: Run tests
       run: cargo test --verbose
+    - name: Verify session paste on an isolated X11 display
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb xauth xclip
+        xvfb-run -a cargo test --locked x11_paste_after_session_copy -- --ignored
 
   clippy:
     name: Clippy

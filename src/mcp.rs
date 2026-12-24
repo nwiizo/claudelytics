@@ -173,8 +173,8 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    #[tokio::test]
-    async fn test_mcp_server_creation() {
+    #[test]
+    fn test_mcp_server_creation() {
         let server = McpServer::new(PathBuf::from("/tmp"));
 
         assert_eq!(server.list_resources().len(), 4);
